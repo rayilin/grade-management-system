@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>學生與成績管理系統</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">Render PostgreSQL · 題庫系統</p>
+        <h1>學生與成績管理系統</h1>
+      </div>
+      <div class="topbar-actions">
+        <div id="dbStatusBadge" class="status-badge status-loading">檢查資料庫連線中...</div>
+        <button id="exportCsvBtn" type="button" class="btn btn-secondary">匯出 CSV</button>
+      </div>
+    </header>
+
+    <div id="setupBanner" class="alert-banner hidden"></div>
+
+    <section class="kpi-grid" aria-label="統計摘要">
+      <article class="kpi-card">
+        <span class="kpi-label">成績總筆數</span>
+        <strong id="kpiTotal" class="kpi-value">0</strong>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">學生人數</span>
+        <strong id="kpiStudents" class="kpi-value">0</strong>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">總平均分數</span>
+        <strong id="kpiAverage" class="kpi-value">-</strong>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">及格率（≥ 60 分）</span>
+        <strong id="kpiPassRate" class="kpi-value">-</strong>
+      </article>
+    </section>
+
+    <section class="charts-grid" aria-label="成績統計圖表">
+      <article class="card">
+        <div class="card-header">
+          <h2>分數區間分布</h2>
+          <span class="muted">目前篩選結果</span>
+        </div>
+        <div id="distributionChart" class="bar-chart"></div>
+      </article>
+      <article class="card">
+        <div class="card-header">
+          <h2>各科目平均分數</h2>
+          <span class="muted">依平均由高到低</span>
+        </div>
+        <div id="subjectChart" class="bar-chart"></div>
+      </article>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h2>新增學生成績（支援單筆／多科同時輸入）</h2>
+        <button id="addRowBtn" type="button" class="btn btn-outline">+ 新增科目列</button>
+      </div>
+
+      <form id="gradeForm" class="grade-form">
+        <div class="student-fields">
+          <label class="field">
+            <span>學號 *</span>
+            <input id="studentIdInput" type="text" placeholder="例如：S115001" required maxlength="32" />
+          </label>
+          <label class="field">
+            <span>姓名 *</span>
+            <input id="studentNameInput" type="text" placeholder="例如：王小明" required maxlength="100" />
+          </label>
+          <label class="field">
+            <span>班級</span>
+            <input id="classNameInput" type="text" placeholder="例如：資工一甲" maxlength="64" />
+          </label>
+          <label class="field">
+            <span>學期</span>
+            <input id="semesterInput" type="text" value="115-1" placeholder="例如：115-1" maxlength="32" />
+          </label>
+        </div>
+
+        <div id="subjectRows" class="subject-rows"></div>
+
+        <datalist id="subjectSuggestions">
+          <option value="國文"></option>
+          <option value="英文"></option>
+          <option value="數學"></option>
+          <option value="自然"></option>
+          <option value="社會"></option>
+          <option value="程式設計"></option>
+          <option value="資料結構"></option>
+          <option value="資料庫系統"></option>
+        </datalist>
+
+        <div class="form-footer">
+          <span id="formFeedback" class="feedback-text" aria-live="polite"></span>
+          <button type="submit" class="btn btn-primary">儲存成績</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h2>成績列表</h2>
+        <span id="resultCount" class="muted">共 0 筆</span>
+      </div>
+
+      <div class="toolbar">
+        <input id="searchInput" type="search" placeholder="搜尋學號、姓名或班級..." />
+        <select id="subjectFilter">
+          <option value="">全部科目</option>
+        </select>
+        <select id="semesterFilter">
+          <option value="">全部學期</option>
+        </select>
+        <select id="statusFilter">
+          <option value="">全部狀態</option>
+          <option value="pass">僅及格（≥ 60）</option>
+          <option value="fail">僅不及格（&lt; 60）</option>
+        </select>
+        <select id="sortSelect">
+          <option value="newest">最新建立</option>
+          <option value="score_desc">分數由高到低</option>
+          <option value="score_asc">分數由低到高</option>
+          <option value="student_id">依學號排序</option>
+        </select>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>學號</th>
+              <th>姓名</th>
+              <th>班級</th>
+              <th>學期</th>
+              <th>科目</th>
+              <th>分數</th>
+              <th>狀態</th>
+              <th>備註</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="gradesTableBody">
+            <tr>
+              <td colspan="9" class="empty-cell">載入中...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <div id="editModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="editModalTitle">
+    <div class="modal-card">
+      <div class="card-header">
+        <h2 id="editModalTitle">編輯成績</h2>
+        <button id="closeModalBtn" type="button" class="icon-btn" aria-label="關閉">✕</button>
+      </div>
+      <form id="editForm" class="edit-form">
+        <input id="editId" type="hidden" />
+        <div class="edit-grid">
+          <label class="field">
+            <span>學號 *</span>
+            <input id="editStudentId" type="text" required maxlength="32" />
+          </label>
+          <label class="field">
+            <span>姓名 *</span>
+            <input id="editStudentName" type="text" required maxlength="100" />
+          </label>
+          <label class="field">
+            <span>班級</span>
+            <input id="editClassName" type="text" maxlength="64" />
+          </label>
+          <label class="field">
+            <span>學期</span>
+            <input id="editSemester" type="text" maxlength="32" />
+          </label>
+          <label class="field">
+            <span>科目 *</span>
+            <input id="editSubject" type="text" list="subjectSuggestions" required maxlength="100" />
+          </label>
+          <label class="field">
+            <span>分數 (0–100) *</span>
+            <input id="editScore" type="number" min="0" max="100" step="0.01" required />
+          </label>
+        </div>
+        <label class="field">
+          <span>備註</span>
+          <input id="editNote" type="text" maxlength="200" />
+        </label>
+        <div class="form-footer">
+          <span id="editFeedback" class="feedback-text"></span>
+          <div class="modal-actions">
+            <button id="cancelEditBtn" type="button" class="btn btn-secondary">取消</button>
+            <button type="submit" class="btn btn-primary">更新儲存</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
